@@ -40,6 +40,14 @@ stateDiagram-v2
 
 After triggering, the service attempts a release when the heading no longer matches or the distance increases from the closest point by more than the reported accuracy. It uses 10 m when accuracy is missing. A watchdog checks for a 50-second timeout even if updates stop. Shutdown also attempts to release active requests.
 
+## What the LED model does
+
+The [ESP8266 sketch](../firmware/esp8266/junction_firmware/junction_firmware.ino) starts in `RED_NORMAL`. A preempt in this state enters `WARNING` for seven seconds. Red stays on and yellow toggles every 250 ms. The board then shows green alone. A repeated preempt during warning or green has no effect.
+
+The two clocks start at different events. The Python service attempts a release 50 seconds after triggering. Independently, the board limits **green** to 120 seconds from green entry. A release or detected Wi-Fi or MQTT loss selects normal red directly. There is no solid-yellow transition. The main loop applies the output pins after any connection attempts, so a blocking retry can delay a visible change.
+
+The board publishes [status and heartbeat](mqtt-protocol.md#board-telemetry) for observers. The service never waits for them. The [architecture figure](images/architecture.png) depicts a proposed deployment with an ESP32 and PostGIS. This demonstration uses an ESP8266 and SQLite.
+
 ## Limits of the demonstration
 
 The MQTT client can accept a publish without confirmation from the junction. A disconnection can delay a release. The service does not monitor hardware status, filter replayed updates by age or arbitrate between multiple vehicles at one junction. Keep demonstrations isolated from live equipment.
