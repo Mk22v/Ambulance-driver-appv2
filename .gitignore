@@ -1,5 +1,6 @@
 # Local SDK, broker credentials and signing keys
 local.properties
+secrets.h
 mqtt-secrets.properties
 mqtt-secrets.properties.*
 !mqtt-secrets.properties.example
