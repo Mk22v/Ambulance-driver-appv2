@@ -68,5 +68,15 @@ google-services.json
 .DS_Store
 Thumbs.db
 
+# Python backend
+backend/.env
+backend/*.db
+backend/.venv/
+backend/venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
 # Kotlin
 .kotlin/
