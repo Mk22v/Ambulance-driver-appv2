@@ -20,6 +20,17 @@ You can run the full message flow with a test broker and two terminals. No phone
 
 For a broker-free check, follow the [offline test instructions](SETUP.md#1-run-the-offline-tests).
 
+## Verified build and test results
+
+Both checks passed on Windows from a fresh clone of [`951b398`](https://github.com/Mk22v/IoT-Based-Predictive-Traffic-Signal-Preemption-for-Emergency-Vehicles/commit/c63dab9a1bead87d197ce59864fbd33c34f3cccc) without MQTT credentials.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Android debug build | `.\gradlew.bat assembleDebug` from the repository root | **Build passed** with JDK 21 and Gradle 8.14.5. The APK signature also verified. |
+| Backend tests | `python -m pytest` from `backend/` | **17 passed, 0 failed** in a fresh Python 3.14.6 environment with pytest 9.2.0. |
+
+The Gradle download timed out, so the build used a local ZIP that matched the wrapper's pinned SHA-256 checksum. These checks did not cover live MQTT connectivity or operation on a physical device.
+
 ## What's in this repository
 
 | Component | Responsibilities | Technology |
