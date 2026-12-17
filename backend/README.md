@@ -1,77 +1,36 @@
-# Ambulance preemption backend (prototype)
+# Python preemption service
 
-Python service that listens to the Android app’s location topic, decides when an ambulance is approaching a junction, and publishes **exactly** `{"action":"preempt"}` or `{"action":"release"}` to `junction/{junction_id}/command`.
+[Setup and simulator walkthrough](../SETUP.md) · [Decision rules](../docs/architecture.md) · [MQTT messages](../docs/mqtt-protocol.md)
 
-It does not change the Android app or the ESP8266 firmware. It does not subscribe to junction heartbeats or status.
+The service loads junctions from SQLite at startup and tracks each ambulance–junction pair in memory. It uses Paho MQTT to receive locations and publish commands through a TLS broker.
 
-## Stack
+## Commands
 
-- Python 3
-- paho-mqtt (2.x `CallbackAPIVersion.VERSION2`, with 1.x fallback)
-- HiveMQ Cloud, TLS port 8883, username/password
-- SQLite (`junctions` table)
+Run these commands from `backend/` with the Python environment from the [setup guide](../SETUP.md) activated. In PowerShell, you can also replace `python` with `.\.venv\Scripts\python.exe`.
 
-## Windows setup
+| Command | Purpose |
+| --- | --- |
+| `python -m pytest -q` | Run the engine and message tests offline. |
+| `python main.py` | Start the service with the default configuration. |
+| `python main.py --demo` | Lower the initial speed threshold from 1.5 to 0.5 m/s for a walking demo. |
+| `python simulate_ambulance.py --speed 10 --amb-id AMB01 --interval 1` | Publish a synthetic southbound journey past J1 once per second. |
 
-In Command Prompt or PowerShell, from this `backend` folder:
+The service and simulator both accept `--env PATH`. Shell variables override file values. Set `DEMO_MODE=1` to enable the lower speed threshold without the flag.
 
-```bat
-cd backend
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-copy .env.example .env
-```
+## Junction data
 
-Edit `.env` with the same HiveMQ Cloud host/user/password the Android app uses (`mqtt-secrets.properties`). Never commit `.env`.
+[junctions.py](junctions.py) seeds J1 with placeholder coordinates in Bengaluru. The simulator uses the default `backend/junctions.db`. The service also supports a `JUNCTIONS_DB` override, so check that both processes are using the same data when testing.
 
-## Seed junction J1
+To **overwrite** J1 coordinates in a test database, run `python main.py --set-j1 LAT LON [ELEV]` with decimal degrees and optional elevation in metres. Omitting elevation keeps the stored value. The command exits after the update. Restart the service to reload the junctions.
 
-First run creates `junctions.db` and seeds **J1** with placeholder Bengaluru coordinates (`EDIT ME - Bengaluru placeholder`). Point it at your real junction before a field test:
+## Code guide
 
-```bat
-python main.py --set-j1 12.9716 77.5946 920
-```
-
-Arguments are `LAT LON [ELEV]`. Elevation defaults to the current stored value.
-
-## Run the backend
-
-```bat
-python main.py
-```
-
-Walking demo (lowers `MIN_SPEED_MS` to 0.5):
-
-```bat
-python main.py --demo
-```
-
-or set `DEMO_MODE=1` in `.env`. Startup prints the active constants, including `T_EFF = 31`.
-
-Stop with Ctrl+C. The process sends `release` for every still-triggered junction before exit.
-
-## Simulator (no walking required)
-
-In a second terminal, with the same venv and `.env`:
-
-```bat
-python simulate_ambulance.py --speed 10 --amb-id AMB01
-```
-
-Publishes the Android payload (`long` not `lon`, nulls as JSON null) to `ambulance/{id}/location` QoS 1. Starts about 700 m north of J1, drives south through the junction, and continues.
-
-## Tests
-
-```bat
-pytest
-```
-
-## Topics (fixed)
-
-| Direction | Topic | Payload |
-| --- | --- | --- |
-| App → broker | `ambulance/{ambulance_id}/location` | See Android `LocationPayload` |
-| Backend → ESP | `junction/{junction_id}/command` | `{"action":"preempt"}` or `{"action":"release"}` |
-
-Heartbeat/status topics exist on the ESP but are unused in this version.
+| File | Role |
+| --- | --- |
+| [main.py](main.py) | Startup, command-line options and shutdown |
+| [config.py](config.py) | Broker settings, timing and distance thresholds |
+| [mqtt_service.py](mqtt_service.py) | TLS connection, subscriptions, command publishing and timeout checks |
+| [models.py](models.py) | Location parsing and validation |
+| [engine.py](engine.py) | State transitions and command decisions |
+| [geometry.py](geometry.py) | Distance, heading and approach ranges |
+| [queue_estimate.py](queue_estimate.py) | Fixed 20-second queue estimate used in the trigger window |

@@ -1,76 +1,92 @@
-# Setup Guide
+# Run the ambulance prototype
 
-Instructions to get the Ambulance Driver App cloned, configured, and running.
+The commands below use PowerShell on Windows. On macOS or Linux, use `python3` to create the environment, `.venv/bin/python` in place of `.\.venv\Scripts\python.exe`, and `./gradlew` in place of `.\gradlew.bat`.
 
-## Prerequisites
+## 1. Run the offline tests
 
-- **Android Studio** (latest stable release)
-- **JDK 17** (bundled with recent Android Studio versions)
-- **Android SDK** with a recent platform installed via the SDK Manager
-- A physical Android device or emulator with **Google Play services** (required for `FusedLocationProviderClient`)
-- An **MQTT broker** you control — the app was built and tested against a free-tier [HiveMQ Cloud](https://www.hivemq.com/mqtt-cloud-broker/) cluster, but any broker reachable over TLS on port 8883 will work
+Start with Python 3.11 or newer. For a fresh checkout, run the following commands. If you already have the project, open its root directory and skip the clone.
 
-## 1. Clone the repo
-
-```bash
+```powershell
 git clone https://github.com/Mk22v/Ambulance-driver-appv2.git
 cd Ambulance-driver-appv2
 ```
 
-## 2. Configure your MQTT broker credentials
+From the project root, install the backend dependencies and run the tests. Skip environment creation if you already have a working `backend/.venv`.
 
-The app reads broker credentials from a local, **gitignored** properties file so secrets never get committed.
-
-```bash
-cp mqtt-secrets.properties.example mqtt-secrets.properties
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Open `mqtt-secrets.properties` and fill in your broker's details:
+The tests use a mock publisher and a simulated clock. They need no broker, credentials, phone or junction controller.
 
-```properties
-mqtt.host=YOUR_CLUSTER.s1.eu.hivemq.cloud
-mqtt.port=8883
-mqtt.username=YOUR_USERNAME
-mqtt.password=YOUR_PASSWORD
+## 2. Configure a test broker
+
+Use an isolated MQTT broker with TLS on port 8883. The backend subscribes to `ambulance/+/location` and publishes to `junction/{junction_id}/command`. The simulator and app need permission to publish locations. See the [message reference](docs/mqtt-protocol.md).
+
+From the repository root, create only the local files you need. These commands preserve existing settings.
+
+```powershell
+if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
+if (!(Test-Path mqtt-secrets.properties)) { Copy-Item mqtt-secrets.properties.example mqtt-secrets.properties }
 ```
 
-If you're using HiveMQ Cloud: create a free cluster, add credentials under **Access Management**, and copy the cluster URL shown on the cluster's **Overview** tab into `mqtt.host`.
+| Setting | Backend and simulator in `backend/.env` | Android in `mqtt-secrets.properties` |
+| --- | --- | --- |
+| Broker hostname without a URL scheme | `MQTT_HOST` | `mqtt.host` |
+| TLS port | `MQTT_PORT` | `mqtt.port` |
+| Broker username | `MQTT_USERNAME` | `mqtt.username` |
+| Broker password | `MQTT_PASSWORD` | `mqtt.password` |
 
-These values are baked into the app at build time — the driver never sees or enters them.
+Edit the local copies only. Keep the tracked `.example` files as placeholders. The simulator uses the backend configuration, so its account needs permission to publish test locations. Existing environment variables take precedence over `backend/.env`.
 
-## 3. Open and build the project
+**Android embeds the broker values in the APK at build time.** Use restricted test credentials. Keep APKs and location logs private. Rebuild the app after changing its broker settings.
 
-- Open the cloned folder in Android Studio and let it sync Gradle, **or** build from the command line:
+## 3. Simulate a journey
 
-```bash
-./gradlew assembleDebug
+Open two terminals in the repository root. In the first, start the service.
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe main.py
 ```
 
-(On Windows, use `gradlew.bat assembleDebug`.)
+Wait for `Subscribed ambulance/+/location QoS 1`. The service creates `backend/junctions.db` with sample junction `J1` on first use. Leave the default database path in place for this demo.
 
-## 4. Run the app
+In the second terminal, start the simulator.
 
-- Connect a physical device (with USB debugging enabled) or start an emulator with Google Play services
-- Click **Run** in Android Studio, or install the built APK manually:
-
-```bash
-./gradlew installDebug
+```powershell
+cd backend
+.\.venv\Scripts\python.exe simulate_ambulance.py --speed 10 --amb-id AMB01
 ```
 
-## 5. Grant permissions
+With the sample settings, expect a `TRIGGERED` log around 40 seconds after the first update, then `CLEARED` near the crossing at about 70 seconds. To inspect the messages directly, subscribe to `junction/J1/command` on the test broker before starting the simulator.
 
-On first launch, grant the location permission prompts (fine/background location) — the app cannot publish GPS updates without them.
+Stop the service with **Ctrl+C**. For a repeat run, let the simulated vehicle leave the 600 m radius or restart the service.
 
-## 6. Verify the MQTT connection
+## 4. Run the Android app
 
-- Log in with a test ambulance ID/username/password (as provisioned in your backend's fleet lookup)
-- Start a journey and check the tracking screen shows a **connected** status with a live-updating timestamp and coordinates
-- Optionally, connect a tool like [MQTT Explorer](https://mqtt-explorer.com/) to your broker to confirm location messages are arriving on the expected topic
+Use Android Studio with JDK 17 and Android SDK Platform 35. Choose a device or emulator running API 26 or later with Google Play services and location enabled.
+
+1. Open the repository root, sync Gradle and run the `app` module. The wrapper downloads Gradle 8.14.5 on first use.
+2. Enter a test ambulance ID such as `AMB02`, a test username and a dummy password. The form checks for nonempty fields locally. Keep broker credentials out of this form.
+3. Choose a severity and a sample hospital, then start the journey. Grant the requested location, notification and background location permissions where prompted.
+4. Check the journey screen for MQTT status, coordinates, timestamp and queued messages. To inspect the telemetry, subscribe to `ambulance/AMB02/location`.
+
+For a command-line installation on a connected test device, run these commands from the repository root.
+
+```powershell
+.\gradlew.bat assembleDebug
+.\gradlew.bat installDebug
+```
 
 ## Troubleshooting
 
-| Symptom | Likely cause |
-|---|---|
-| Stuck on "connecting" / repeated reconnects | Wrong host/port/credentials in `mqtt-secrets.properties`, or broker not allowing your client ID/IP |
-| No location updates | Location permission not granted, or GPS/location services disabled on the device |
-| Build fails referencing `mqtt-secrets.properties` | You skipped step 2 — the file must exist locally (it's gitignored, so it won't be present after a fresh clone) |
+| Symptom | Check |
+| --- | --- |
+| App keeps queuing updates | Verify the Android credentials and TLS port, then rebuild. Check the broker's publish permissions. |
+| Service cannot connect | Check `backend/.env`, shell overrides and broker access. Run only one service with the default client ID. |
+| Locations arrive without a command | Check bearing, speed, junction coordinates and ETA against the [decision rules](docs/architecture.md). A stationary emulator may provide no bearing. |
+| Location stays blank | Check device location settings and app permissions. Supply a simulated route on an emulator. |
