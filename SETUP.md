@@ -7,8 +7,8 @@ The commands below use PowerShell on Windows. On macOS or Linux, use `python3` t
 Start with Python 3.11 or newer. For a fresh checkout, run the following commands. If you already have the project, open its root directory and skip the clone.
 
 ```powershell
-git clone https://github.com/Mk22v/Ambulance-driver-appv2.git
-cd Ambulance-driver-appv2
+git clone https://github.com/Mk22v/IoT-Based-Predictive-Traffic-Signal-Preemption-for-Emergency-Vehicles.git
+cd IoT-Based-Predictive-Traffic-Signal-Preemption-for-Emergency-Vehicles
 ```
 
 From the project root, install the backend dependencies and run the tests. Skip environment creation if you already have a working `backend/.venv`.

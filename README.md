@@ -1,4 +1,4 @@
-# Ambulance Driver App
+# IoT-Based Predictive Traffic Signal Preemption for Emergency Vehicles
 
 An Android app and a Python service for a traffic signal preemption prototype. The app streams an ambulance's position over MQTT. The service estimates when the ambulance will reach a junction and publishes a request for priority, followed by a request to release it.
 
